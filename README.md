@@ -44,3 +44,7 @@ node server.js
 ```
 
 Dann `http://localhost:3000/` öffnen. Der Beirats-Link steht in der Konsole.
+
+## Wachhalter
+
+Im kostenlosen Tarif ruft sich die App alle 10 Minuten selbst auf (`/ping`), damit sie nicht einschläft. Das verbraucht die 750 kostenlosen Instanzstunden pro Monat fast vollständig. Abschalten: Umgebungsvariable `KEEPALIVE=0` setzen.

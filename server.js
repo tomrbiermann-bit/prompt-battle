@@ -115,7 +115,7 @@ const pub = path.join(__dirname, "public");
 
 async function handle(req, res) {
   const url = new URL(req.url, "http://x"), p = url.pathname;
-  if (p === "/healthz") return send(res, 200, "ok");
+  if (p === "/healthz" || p === "/ping") return send(res, 200, "ok");
 
   // ----- Mitglieder -----
   if (p === "/" && req.method === "GET") return sendFile(res, path.join(pub, "index.html"));
@@ -188,6 +188,20 @@ async function handle(req, res) {
   send(res, 404, "Nicht gefunden");
 }
 
+// Wachhalter: Im kostenlosen Render-Tarif schläft der Service nach 15 Minuten ohne Anfrage ein.
+// Deshalb ruft sich die App alle 10 Minuten selbst über ihre öffentliche Adresse auf.
+// Abschalten: Umgebungsvariable KEEPALIVE=0 setzen. Render setzt RENDER_EXTERNAL_URL automatisch.
+function startKeepAlive() {
+  const base = process.env.RENDER_EXTERNAL_URL;
+  if (!base || process.env.KEEPALIVE === "0") return;
+  console.log(`Wachhalter aktiv: alle 10 Minuten ${base}/ping`);
+  setInterval(() => {
+    fetch(base + "/ping", { cache: "no-store" })
+      .then(r => console.log(`Wachhalter: ${r.status}`))
+      .catch(e => console.log(`Wachhalter fehlgeschlagen: ${e.message}`));
+  }, 10 * 60 * 1000);
+}
+
 store.init().then(() => {
   http.createServer((req, res) => {
     handle(req, res).catch(err => { console.error(err); if (!res.headersSent) json(res, 500, { error: "server" }); else res.end(); });
@@ -195,6 +209,7 @@ store.init().then(() => {
     console.log(`Beirats-Ranking läuft auf Port ${PORT} (${process.env.DATABASE_URL ? "Postgres" : "lokale Datei"})`);
     console.log(`Mitglieder-Link:  /`);
     console.log(`Beirats-Link:     /beirat/${KEY}`);
+    startKeepAlive();
     if (!process.env.BEIRAT_KEY) console.log(`Hinweis: BEIRAT_KEY ist nicht gesetzt${process.env.DATABASE_URL ? ", der Beirats-Link ändert sich bei jedem Neustart" : " (lokaler Testmodus)"}.`);
   });
 }).catch(err => { console.error("Start fehlgeschlagen:", err); process.exit(1); });
