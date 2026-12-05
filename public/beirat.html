@@ -95,8 +95,8 @@ function renderOverview() {
     try { await post("/open", { open: !S.open }); await loadState(); renderOverview(); } catch (e) { tg.disabled = false; swText.textContent = "Das hat nicht geklappt. Bitte noch einmal versuchen."; }
   });
   sw.append(tg, swText); rel.appendChild(sw);
-  const open = S.questions.filter(q => S.results[q.id].length === 0).length;
-  rel.appendChild(el("p", "note", (open ? open + " von " + total + " Fragen haben noch keine Stimme und werden im Spiel ausgelassen. " : "Alle " + total + " Fragen haben Stimmen. ") + "Bisher haben " + S.players + " Mitglieder gespielt."));
+  const inGame = S.questions.filter(q => q.inGame), open = inGame.filter(q => S.results[q.id].length === 0).length;
+  rel.appendChild(el("p", "note", "Im Spiel sind " + inGame.length + " der " + total + " Fragen. " + (open ? open + " davon haben noch keine Stimme und werden ausgelassen. " : "") + "Bisher haben " + S.players + " Mitglieder gespielt."));
   rel.append(el("p", "label", "Link für die Mitglieder"), linkRow(location.origin + "/"));
   rel.append(el("p", "label", "Vorschau für uns (funktioniert auch bei geschlossenem Türchen, speichert nichts)"), linkRow(location.origin + "/?vorschau=" + key));
   rel.append(el("p", "label", "Dieser Voting-Link (nur für den Beirat)"), linkRow(location.href));
@@ -108,7 +108,7 @@ function renderOverview() {
   inn.appendChild(el("p", "note", "Am besten erst nach deinem eigenen Voting ansehen. Fett = wird den Mitgliedern gezeigt, die Zahl ist die Stimmenzahl."));
   S.questions.forEach(q => {
     const row = el("div", "resrow"), w = el("div", "w"), r = S.results[q.id];
-    row.appendChild(el("div", "t", q.text));
+    row.appendChild(el("div", "t", q.text + (q.inGame ? "" : " (nicht im Spiel)")));
     if (!r.length) w.appendChild(el("span", "dim", "noch keine Stimmen"));
     r.forEach((x, i) => {
       const s = el("span", x.shown ? null : "dim", (i ? ", " : "") + P[x.p].name + " (" + x.count + ")");

@@ -11,6 +11,9 @@ const KEY = crypto.createHash("sha256").update(SECRET).digest("hex").slice(0, 20
 const PEOPLE = new Set(cfg.people.map(p => p.id));
 const QUESTIONS = new Set(cfg.questions.map(q => q.id));
 const MAX_PICKS = 2; // Stimmen pro Beirat und Frage
+// Fragen des Mitglieder-Spiels in der Reihenfolge aus data.js ("game"). Ohne diese Liste werden alle gespielt.
+const GAME = Array.isArray(cfg.game) && cfg.game.length ? cfg.game.map(id => cfg.questions.find(q => q.id === id)).filter(Boolean) : cfg.questions;
+const IN_GAME = new Set(GAME.map(q => q.id));
 
 // ---------- Speicher ----------
 function fileStore() {
@@ -124,11 +127,11 @@ async function handle(req, res) {
   if (p === "/api/game" && req.method === "GET") {
     const preview = url.searchParams.get("vorschau") === KEY;
     const open = !!(await store.getSetting("open"));
-    const base = { door: cfg.door, people: cfg.people, open, preview, total: cfg.questions.length };
+    const base = { door: cfg.door, people: cfg.people, open, preview, total: GAME.length };
     if (!open && !preview) return json(res, 200, Object.assign(base, { questions: [] }));
     const counts = councilCounts(await store.ballots());
     const community = communityCounts(await store.plays(), url.searchParams.get("client") || "");
-    const questions = cfg.questions.map(q => ({
+    const questions = GAME.map(q => ({
       id: q.id, label: q.label, text: q.text, fun: !!q.fun,
       top: ranking(counts[q.id]).filter(r => r.shown).map(r => ({ p: r.p, rank: r.rank })),
       community: community[q.id]
@@ -157,7 +160,7 @@ async function handle(req, res) {
       cfg.questions.forEach(q => { results[q.id] = ranking(counts[q.id]); });
       const plays = await store.plays();
       return json(res, 200, {
-        door: cfg.door, people: cfg.people, questions: cfg.questions, maxPicks: MAX_PICKS,
+        door: cfg.door, people: cfg.people, questions: cfg.questions.map(q => Object.assign({}, q, { inGame: IN_GAME.has(q.id) })), maxPicks: MAX_PICKS, gameCount: GAME.length,
         ballots, results, open: !!(await store.getSetting("open")),
         players: plays.filter(r => r.picks && Object.keys(r.picks).length > 0).length
       });

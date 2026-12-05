@@ -14,6 +14,10 @@ module.exports = {
     { id: "tom", name: "Tom", photo: "/img/tom.jpg", face: "/img/tom-face.jpg" }
   ],
 
+  // Diese Fragen erscheinen im Mitglieder-Spiel, in genau dieser Reihenfolge. Alle anderen bleiben mit ihren
+  // Stimmen gespeichert, werden aber nicht gespielt. Zum Wiederaufnehmen einfach die id hier eintragen.
+  game: ["technik", "sparring", "team", "feedback", "marathon", "fuehrung", "komplize", "historie", "influencer", "job", "ueberlastung", "motivation", "studium"],
+
   // label = Kurzname im Spickzettel, text = die Situation aus Sicht des Mitglieds, fun = Kategorie mit Augenzwinkern.
   questions: [
     { id: "sparring", label: "Sparring für Angebot und Struktur", text: "Wenn ich einen Sparringspartner fürs Angebot / die Struktur brauche" },
