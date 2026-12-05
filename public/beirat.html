@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#7c1b2e">
 <title>Beirats-Voting (intern)</title>
 <link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/app.css">
@@ -54,7 +55,7 @@ function renderOverview() {
   const intro = el("section"); intro.style.cssText = "display:flex;flex-direction:column;gap:10px";
   intro.append(el("h1", null, "Wen empfehlen wir wofür?"),
     el("p", null, "Tippe auf dein Bild und wähle pro Situation bis zu " + S.maxPicks + " Beiräte, die du einem Mitglied empfehlen würdest. Dich selbst kannst du nicht wählen. Das dauert etwa fünf Minuten."));
-  intro.querySelector("h1").style.cssText = "font-size:1.8rem;line-height:1.15;letter-spacing:-.015em";
+  intro.querySelector("h1").style.cssText = "font-size:2rem;line-height:1.12";
   app.appendChild(intro);
 
   app.appendChild(el("p", "label", "Wer bist du?"));
