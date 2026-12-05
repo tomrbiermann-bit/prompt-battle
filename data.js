@@ -7,7 +7,7 @@ module.exports = {
   // photo = Hochformat 3:4 oder 4:5 für die Auswahlkachel, face = quadratischer Ausschnitt fürs runde Bild.
   // Ohne Foto erscheint ein Platzhalter mit Initiale.
   people: [
-    { id: "cora", name: "Cora", photo: "/img/cora.jpg", face: "/img/cora-face.jpg" },
+    { id: "cora", name: "Cora", photo: "/img/cora.jpg?v=2", face: "/img/cora-face.jpg?v=2" },
     { id: "annalena", name: "Annalena", photo: "/img/annalena.jpg", face: "/img/annalena-face.jpg" },
     { id: "jakob", name: "Jakob", photo: "/img/jakob.jpg", face: "/img/jakob-face.jpg" },
     { id: "leon", name: "Leon", photo: "/img/leon.jpg", face: "/img/leon-face.jpg" },
