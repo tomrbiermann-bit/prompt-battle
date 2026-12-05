@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Wer kann was im Beirat?</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="hero" id="hero">
+  <div class="snow" aria-hidden="true"></div>
+  <div class="hero-in">
+    <div class="brandrow">
+      <span class="org">Academy Consult</span>
+      <span class="door" id="door">Adventskalender</span>
+    </div>
+    <div class="big">
+      <h1>Wer kann was im Beirat?</h1>
+      <p>Tippe, zu wem du mit welchem Thema gehst, und sieh, wen dein Alumni-Beirat dafür empfiehlt.</p>
+    </div>
+  </div>
+</header>
+
+<main id="app">
+  <section id="start" style="display:flex;flex-direction:column;gap:24px">
+    <p class="banner" id="previewNote" hidden>Vorschau für den Beirat: Deine Tipps werden nicht gespeichert.</p>
+    <div class="crew" id="crew" aria-label="Der Alumni-Beirat"><span class="txt" id="meta">Lädt …</span></div>
+    <ol class="steps card">
+      <li><b>1</b><span>Du bekommst eine Situation, zum Beispiel: Wenn mir gerade alles über den Kopf wächst.</span></li>
+      <li><b>2</b><span>Du tippst auf die Person aus dem Beirat, zu der du damit gehen würdest, und siehst sofort, wen der Beirat empfiehlt.</span></li>
+      <li><b>3</b><span>Am Ende bekommst du deinen Spickzettel fürs neue Jahr.</span></li>
+    </ol>
+    <button class="btn" id="go" type="button" disabled>Türchen öffnen</button>
+    <button class="btn ghost" id="seeResult" type="button" hidden>Mein Ergebnis ansehen</button>
+    <p class="note" id="startNote">Gespeichert wird nur, wen du pro Frage getippt hast, ohne Namen und ohne Anmeldung.</p>
+  </section>
+</main>
+
+<script>
+const app = document.getElementById("app"), hero = document.getElementById("hero");
+const preview = new URLSearchParams(location.search).get("vorschau");
+let clientId;
+try {
+  clientId = localStorage.getItem("br_client");
+  if (!clientId) { clientId = (crypto.randomUUID ? crypto.randomUUID() : "c-" + Date.now() + "-" + Math.random().toString(36).slice(2)); localStorage.setItem("br_client", clientId); }
+} catch (e) { clientId = "tmp-" + Date.now() + "-" + Math.random().toString(36).slice(2); }
+
+let G = null, P = {}, QS = [];
+const state = { screen: "start", i: 0, picks: {}, revealed: false };
+let saving = Promise.resolve();
+
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function ava(p, solid) {
+  if (!p.face) return el("div", "ava" + (solid ? " solid" : ""), p.name[0]);
+  const a = el("div", "ava"), i = el("img"); i.src = p.face; i.alt = ""; a.appendChild(i); return a;
+}
+function names(list) { return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " und " + list[list.length - 1]; }
+function storedPicks() { try { return JSON.parse(localStorage.getItem("br_picks") || "{}") || {}; } catch (e) { return {}; } }
+
+function save() {
+  try { localStorage.setItem("br_picks", JSON.stringify(state.picks)); } catch (e) {}
+  if (preview) return;
+  const body = JSON.stringify({ client: clientId, picks: state.picks });
+  saving = saving.then(() => fetch("/api/play", { method: "POST", headers: { "Content-Type": "application/json" }, body })).catch(() => {});
+}
+
+// Stimmen der anderen Mitglieder plus der eigene Tipp.
+function tally(q) {
+  const counts = Object.assign({}, q.community || {});
+  const mine = state.picks[q.id];
+  if (mine) counts[mine] = (counts[mine] || 0) + 1;
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const sorted = Object.keys(counts).filter(p => P[p]).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+  return { counts, total, sorted };
+}
+
+function render() {
+  app.textContent = "";
+  hero.classList.add("compact");
+  app.classList.toggle("wide", state.screen === "q" && !state.revealed);
+  if (state.screen === "q") renderQuestion(); else renderResult();
+  window.scrollTo(0, 0);
+}
+
+function renderQuestion() {
+  const q = QS[state.i], mine = state.picks[q.id];
+  const prog = el("div", "prog"), track = el("div", "bar0"), fill = el("i");
+  fill.style.width = Math.round(100 * (state.i + 1) / QS.length) + "%"; track.appendChild(fill);
+  prog.append(el("span", "label", "Frage " + (state.i + 1) + " von " + QS.length), track);
+  const head = el("section", "q");
+  head.append(el("span", "label", q.fun ? "Mit Augenzwinkern: Zu wem gehe ich …" : "Zu wem gehe ich …"), el("h2", null, q.text + "?"));
+  app.append(prog, head);
+  if (!state.revealed) {
+    const opts = el("div", "opts n" + G.people.length);
+    G.people.forEach(p => {
+      const b = el("button", "pick"); b.type = "button";
+      if (p.photo) { const i = el("img"); i.src = p.photo; i.alt = ""; b.appendChild(i); }
+      else { const ph = el("span", "ph"); ph.appendChild(el("b", null, p.name[0])); b.appendChild(ph); }
+      b.appendChild(el("span", "cap", p.name));
+      b.addEventListener("click", () => { state.picks[q.id] = p.id; state.revealed = true; save(); render(); });
+      opts.appendChild(b);
+    });
+    app.appendChild(opts);
+  } else {
+    const m = el("div", "mine");
+    m.append(el("span", "label", "Dein Tipp"), ava(P[mine]), el("span", null, P[mine].name));
+    app.append(m, revealPanel(q, mine));
+  }
+}
+
+function revealPanel(q, mine) {
+  const box = el("section", "reveal card");
+  const hit = q.top.find(t => t.p === mine);
+  const firsts = q.top.filter(t => t.rank === 1).map(t => P[t.p].name);
+  const verdict = hit && hit.rank === 1 ? "Volltreffer. Genau so sieht es der Beirat auch."
+    : hit ? "Gute Wahl. " + P[mine].name + " steht beim Beirat auch auf der Liste."
+    : names(firsts) + " hattest du dafür noch nicht auf dem Schirm.";
+  box.appendChild(el("p", "verdict", verdict));
+
+  const rank = el("div", "block");
+  rank.appendChild(el("p", "label", "Das empfiehlt der Beirat"));
+  q.top.forEach(t => {
+    const row = el("div", "row" + (t.rank === 1 ? " first" : ""));
+    row.append(ava(P[t.p], t.rank === 1), el("div", "nm", P[t.p].name), el("span", "pl", "Platz " + t.rank));
+    rank.appendChild(row);
+  });
+  box.appendChild(rank);
+
+  const t = tally(q), comm = el("div", "block");
+  comm.appendChild(el("p", "label", "So tippen die Mitglieder"));
+  const bars = el("div", "bars");
+  t.sorted.slice(0, 3).forEach(pid => {
+    const pct = Math.round(100 * t.counts[pid] / t.total);
+    const row = el("div", "bar"), track = el("div", "track"), fill = el("div", "fill");
+    fill.style.width = pct + "%"; track.appendChild(fill);
+    row.append(el("span", null, P[pid].name), track, el("span", "pct", pct + " %")); bars.appendChild(row);
+  });
+  comm.append(bars, el("p", "note", t.total === 1 ? "Du bist die erste Stimme bei dieser Frage." : t.total + " Stimmen, gezeigt werden die drei meistgenannten."));
+  box.appendChild(comm);
+
+  const last = state.i >= QS.length - 1;
+  const next = el("button", "btn", last ? "Zum Spickzettel" : "Nächste Frage"); next.type = "button";
+  next.addEventListener("click", () => { if (last) state.screen = "result"; else { state.i++; state.revealed = false; } render(); });
+  box.appendChild(next);
+  return box;
+}
+
+function renderResult() {
+  const isFirst = q => q.top.some(t => t.rank === 1 && t.p === state.picks[q.id]);
+  const hits = QS.filter(isFirst).length, share = QS.length ? hits / QS.length : 0;
+  const head = el("section", "res");
+  const sc = el("div", "score", String(hits)); sc.appendChild(el("small", null, " von " + QS.length));
+  const line = share >= 0.8 ? "Du kennst deinen Beirat besser als der Beirat sich selbst."
+    : share >= 0.5 ? "Solide. Ein paar Adressen sind trotzdem neu für dich."
+    : "Gut, dass du das Türchen geöffnet hast. Da war einiges Neues dabei.";
+  head.append(el("p", "label", "Dein Ergebnis"), sc, el("h2", null, line));
+  const sheet = el("section", "sheet card");
+  QS.forEach(q => {
+    const it = el("div", "it"), mine = state.picks[q.id], txt = el("div");
+    const firsts = q.top.filter(t => t.rank === 1), rest = q.top.filter(t => t.rank !== 1);
+    const who = el("div", "who", names(firsts.map(t => P[t.p].name)));
+    if (rest.length) who.appendChild(el("span", null, " oder " + rest.map(t => P[t.p].name).join(", ")));
+    txt.append(el("div", "cat", q.label), who);
+    it.append(ava(P[firsts[0].p]), txt);
+    if (mine) it.appendChild(q.top.some(t => t.p === mine) ? el("span", "chip", isFirst(q) ? "Getroffen" : "Auch empfohlen") : el("span", "chip new", "Neu für dich"));
+    sheet.appendChild(it);
+  });
+  const again = el("button", "btn ghost", "Nochmal tippen"); again.type = "button";
+  again.addEventListener("click", () => { state.picks = {}; state.i = 0; state.revealed = false; state.screen = "q"; render(); });
+  app.append(head, el("p", "label", "Dein Spickzettel fürs neue Jahr"), sheet, el("p", "bye", "Frohe Weihnachten wünscht dein Alumni-Beirat."), again);
+}
+
+async function load() {
+  const meta = document.getElementById("meta"), go = document.getElementById("go"), note = document.getElementById("startNote");
+  try {
+    const r = await fetch("/api/game?client=" + encodeURIComponent(clientId) + (preview ? "&vorschau=" + encodeURIComponent(preview) : ""), { cache: "no-store" });
+    if (!r.ok) throw new Error("http " + r.status);
+    G = await r.json();
+  } catch (e) {
+    meta.textContent = "Die Seite konnte nicht geladen werden. Bitte lade sie neu.";
+    return;
+  }
+  G.people.forEach(p => { P[p.id] = p; });
+  QS = G.questions;
+  document.getElementById("door").textContent = "Türchen " + G.door;
+  const crew = document.getElementById("crew");
+  G.people.forEach(p => crew.insertBefore(ava(p), meta));
+  if (G.preview) document.getElementById("previewNote").hidden = false;
+  if (!QS.length) {
+    meta.textContent = G.people.length + " Beiräte";
+    go.textContent = "Dieses Türchen ist noch zu";
+    note.textContent = G.open || G.preview ? "Der Beirat hat noch nicht abgestimmt. Schau später noch einmal vorbei." : "Schau am Tag des Türchens noch einmal vorbei.";
+    return;
+  }
+  meta.textContent = G.people.length + " Beiräte · " + QS.length + " Fragen · " + Math.max(2, Math.round(QS.length * 10 / 60)) + " Min.";
+  go.disabled = false;
+  go.addEventListener("click", () => { state.picks = {}; state.i = 0; state.revealed = false; state.screen = "q"; render(); });
+  const old = storedPicks();
+  if (QS.every(q => P[old[q.id]])) {
+    const btn = document.getElementById("seeResult"); btn.hidden = false;
+    btn.addEventListener("click", () => { state.picks = old; state.screen = "result"; render(); });
+  }
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Beirats-Voting (intern)</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<header class="hero compact" id="hero">
+  <div class="snow" aria-hidden="true"></div>
+  <div class="hero-in">
+    <div class="brandrow">
+      <span class="org">Academy Consult</span>
+      <span class="door">Intern: Beirats-Voting</span>
+    </div>
+  </div>
+</header>
+
+<main id="app"><p class="note">Lädt …</p></main>
+
+<script>
+const app = document.getElementById("app");
+const key = location.pathname.split("/")[2];
+const api = "/api/beirat/" + encodeURIComponent(key);
+let S = null, P = {}, voter = null, picks = {}, saveTimer = null, saveState = "saved";
+
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function ava(p) {
+  if (!p.face) return el("div", "ava", p.name[0]);
+  const a = el("div", "ava"), i = el("img"); i.src = p.face; i.alt = ""; a.appendChild(i); return a;
+}
+function answered(b) { return b && b.picks ? S.questions.filter(q => (b.picks[q.id] || []).length > 0).length : 0; }
+
+async function loadState() {
+  const r = await fetch(api + "/state", { cache: "no-store" });
+  if (!r.ok) throw new Error("http " + r.status);
+  S = await r.json(); P = {}; S.people.forEach(p => { P[p.id] = p; });
+}
+async function post(path, body) {
+  const r = await fetch(api + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+
+// ---------- Übersicht ----------
+function renderOverview() {
+  voter = null; app.textContent = ""; app.classList.remove("wide");
+  const total = S.questions.length;
+
+  const intro = el("section"); intro.style.cssText = "display:flex;flex-direction:column;gap:10px";
+  intro.append(el("h1", null, "Wen empfehlen wir wofür?"),
+    el("p", null, "Tippe auf dein Bild und wähle pro Situation bis zu " + S.maxPicks + " Beiräte, die du einem Mitglied empfehlen würdest. Dich selbst kannst du nicht wählen. Das dauert etwa fünf Minuten."));
+  intro.querySelector("h1").style.cssText = "font-size:1.8rem;line-height:1.15;letter-spacing:-.015em";
+  app.appendChild(intro);
+
+  app.appendChild(el("p", "label", "Wer bist du?"));
+  const opts = el("div", "opts n" + S.people.length);
+  S.people.forEach(p => {
+    const b = el("button", "pick"); b.type = "button";
+    if (p.photo) { const i = el("img"); i.src = p.photo; i.alt = ""; b.appendChild(i); }
+    else { const ph = el("span", "ph"); ph.appendChild(el("b", null, p.name[0])); b.appendChild(ph); }
+    const n = answered(S.ballots[p.id]);
+    if (n > 0) b.appendChild(el("span", "badge" + (n === total ? " done" : ""), n === total ? "fertig" : n + "/" + total));
+    b.appendChild(el("span", "cap", p.name));
+    b.addEventListener("click", () => startVote(p.id));
+    opts.appendChild(b);
+  });
+  app.appendChild(opts);
+
+  // Stand
+  const st = el("section", "panel card");
+  st.appendChild(el("h2", null, "Stand des Votings"));
+  const list = el("div", "status");
+  S.people.forEach(p => {
+    const n = answered(S.ballots[p.id]), it = el("div", "it");
+    it.append(ava(p), el("span", null, p.name), el("span", "st" + (n === total ? " done" : ""), n === 0 ? "noch offen" : n === total ? "fertig" : n + " von " + total));
+    list.appendChild(it);
+  });
+  st.appendChild(list);
+  app.appendChild(st);
+
+  // Freigabe und Links
+  const rel = el("section", "panel card");
+  rel.appendChild(el("h2", null, "Türchen für die Mitglieder"));
+  const sw = el("div", "switch"), tg = el("button"); tg.type = "button"; tg.setAttribute("role", "switch"); tg.setAttribute("aria-checked", String(S.open));
+  tg.setAttribute("aria-label", "Türchen für Mitglieder öffnen");
+  const swText = el("span", null, S.open ? "Geöffnet: Mitglieder können spielen" : "Geschlossen: Mitglieder sehen nur den Hinweis, dass das Türchen noch zu ist");
+  tg.addEventListener("click", async () => {
+    tg.disabled = true;
+    try { await post("/open", { open: !S.open }); await loadState(); renderOverview(); } catch (e) { tg.disabled = false; swText.textContent = "Das hat nicht geklappt. Bitte noch einmal versuchen."; }
+  });
+  sw.append(tg, swText); rel.appendChild(sw);
+  const open = S.questions.filter(q => S.results[q.id].length === 0).length;
+  rel.appendChild(el("p", "note", (open ? open + " von " + total + " Fragen haben noch keine Stimme und werden im Spiel ausgelassen. " : "Alle " + total + " Fragen haben Stimmen. ") + "Bisher haben " + S.players + " Mitglieder gespielt."));
+  rel.append(el("p", "label", "Link für die Mitglieder"), linkRow(location.origin + "/"));
+  rel.append(el("p", "label", "Vorschau für uns (funktioniert auch bei geschlossenem Türchen, speichert nichts)"), linkRow(location.origin + "/?vorschau=" + key));
+  rel.append(el("p", "label", "Dieser Voting-Link (nur für den Beirat)"), linkRow(location.href));
+  app.appendChild(rel);
+
+  // Ranking
+  const det = el("details", "card"), inn = el("div", "in");
+  det.appendChild(el("summary", null, "Aktuelles Ranking ansehen"));
+  inn.appendChild(el("p", "note", "Am besten erst nach deinem eigenen Voting ansehen. Fett = wird den Mitgliedern gezeigt, die Zahl ist die Stimmenzahl."));
+  S.questions.forEach(q => {
+    const row = el("div", "resrow"), w = el("div", "w"), r = S.results[q.id];
+    row.appendChild(el("div", "t", q.text));
+    if (!r.length) w.appendChild(el("span", "dim", "noch keine Stimmen"));
+    r.forEach((x, i) => {
+      const s = el("span", x.shown ? null : "dim", (i ? ", " : "") + P[x.p].name + " (" + x.count + ")");
+      w.appendChild(s);
+    });
+    row.appendChild(w); inn.appendChild(row);
+  });
+  det.appendChild(inn); app.appendChild(det);
+  window.scrollTo(0, 0);
+}
+
+function linkRow(url) {
+  const row = el("div", "linkrow"), inp = el("input"), btn = el("button", "btn small ghost", "Kopieren");
+  inp.readOnly = true; inp.value = url; inp.setAttribute("aria-label", "Link"); btn.type = "button";
+  inp.addEventListener("focus", () => inp.select());
+  btn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(url); btn.textContent = "Kopiert"; }
+    catch (e) { inp.focus(); inp.select(); btn.textContent = "Markiert"; }
+    setTimeout(() => { btn.textContent = "Kopieren"; }, 1500);
+  });
+  row.append(inp, btn); return row;
+}
+
+// ---------- Voting ----------
+function startVote(id) {
+  voter = id;
+  picks = JSON.parse(JSON.stringify((S.ballots[id] && S.ballots[id].picks) || {}));
+  saveState = "saved";
+  renderVote();
+  window.scrollTo(0, 0);
+}
+
+function renderVote() {
+  app.textContent = "";
+  const me = P[voter], others = S.people.filter(p => p.id !== voter), total = S.questions.length;
+  const head = el("div", "mine");
+  head.append(ava(me), el("span", null, "Du votest als " + me.name));
+  const intro = el("p", "note", "Wähle pro Situation bis zu " + S.maxPicks + " Personen. Wenn dir niemand einfällt, lass die Frage leer. Alles wird sofort gespeichert, du kannst später weitermachen oder ändern.");
+  app.append(head, intro);
+
+  const info = el("div", "info"), bar = el("div", "savebar");
+  function updateBar() {
+    const n = S.questions.filter(q => (picks[q.id] || []).length > 0).length;
+    info.textContent = n + " von " + total + " beantwortet";
+    info.appendChild(el("small", null, saveState === "saving" ? "Speichert …" : saveState === "error" ? "Nicht gespeichert. Prüfe deine Verbindung." : "Gespeichert"));
+  }
+
+  S.questions.forEach((q, idx) => {
+    const card = el("section", "vq card"), chips = el("div", "chips");
+    card.append(el("span", "n", (idx + 1) + " von " + total + (q.fun ? " · mit Augenzwinkern" : "")), el("div", "t", q.text));
+    const btns = {};
+    function refresh() {
+      const sel = picks[q.id] || [];
+      others.forEach(p => {
+        const on = sel.includes(p.id);
+        btns[p.id].setAttribute("aria-pressed", String(on));
+        btns[p.id].disabled = !on && sel.length >= S.maxPicks;
+      });
+    }
+    others.forEach(p => {
+      const b = el("button", "vchip"); b.type = "button";
+      b.append(ava(p), el("span", null, p.name));
+      b.addEventListener("click", () => {
+        const sel = picks[q.id] || [];
+        picks[q.id] = sel.includes(p.id) ? sel.filter(x => x !== p.id) : sel.concat(p.id);
+        if (!picks[q.id].length) delete picks[q.id];
+        refresh(); queueSave(updateBar);
+      });
+      btns[p.id] = b; chips.appendChild(b);
+    });
+    refresh();
+    card.appendChild(chips); app.appendChild(card);
+  });
+
+  const done = el("button", "btn", "Fertig"); done.type = "button";
+  done.addEventListener("click", async () => {
+    done.disabled = true;
+    try { await flushSave(); await loadState(); renderOverview(); }
+    catch (e) { done.disabled = false; saveState = "error"; updateBar(); }
+  });
+  bar.append(info, done); app.appendChild(bar);
+  updateBar();
+}
+
+function queueSave(update) {
+  saveState = "saving"; update();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try { await post("/ballot", { voter, picks }); saveState = "saved"; } catch (e) { saveState = "error"; }
+    update();
+  }, 500);
+}
+async function flushSave() { clearTimeout(saveTimer); await post("/ballot", { voter, picks }); saveState = "saved"; }
+
+loadState().then(renderOverview).catch(() => { app.textContent = ""; app.appendChild(el("p", null, "Die Seite konnte nicht geladen werden. Bitte lade sie neu.")); });
+</script>
+</body>
+</html>
