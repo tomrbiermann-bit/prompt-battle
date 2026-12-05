@@ -71,7 +71,7 @@ function councilCounts(ballots) {
   });
   return counts;
 }
-// Rangliste einer Frage: nur Personen mit Stimmen. Gezeigt werden Platz 1 und ein weiterer,
+// Rangliste einer Frage: nur Personen mit Stimmen. Gezeigt werden Platz 1 und ein weiterer (höchstens eine Stimme dahinter),
 // bei Gleichstand an der Grenze ein dritter. Gleiche Stimmenzahl = gleicher Platz.
 function ranking(c) {
   const order = cfg.people.map(p => p.id);
@@ -79,7 +79,9 @@ function ranking(c) {
   const ranked = list.map((p, i) => ({ p, count: c[p], rank: 1 + list.findIndex(x => c[x] === c[p]) }));
   let n = Math.min(2, ranked.length);
   if (ranked.length > n && ranked[n].count === ranked[n - 1].count) n = 3;
-  ranked.forEach((r, i) => { r.shown = i < n; });
+  // Wer mehr als eine Stimme hinter Platz 1 liegt, wird nicht gezeigt. Dann steht Platz 1 allein.
+  const top = ranked.length ? ranked[0].count : 0;
+  ranked.forEach((r, i) => { r.shown = i < n && top - r.count <= 1; });
   return ranked;
 }
 function communityCounts(plays, exclude) {

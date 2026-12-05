@@ -16,6 +16,7 @@ Kleine Web-App mit zwei Links:
 
 - Pro Frage zählen die Stimmen der Beiräte. Sich selbst kann niemand wählen.
 - Gezeigt werden Platz 1 und ein weiterer Platz, bei Gleichstand an dieser Grenze ein dritter. Gleiche Stimmenzahl bedeutet gleicher Platz.
+- Wer mehr als eine Stimme hinter Platz 1 liegt, wird nicht gezeigt. Dann steht Platz 1 allein.
 - Personen ohne Stimme werden nie gezeigt. Fragen ganz ohne Stimmen werden im Spiel ausgelassen.
 - Von den Mitgliedern wird nur gespeichert, wen sie pro Frage getippt haben, unter einer zufälligen Kennung ohne Namen.
 
