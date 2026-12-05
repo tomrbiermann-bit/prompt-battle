@@ -97,6 +97,16 @@ function renderOverview() {
   sw.append(tg, swText); rel.appendChild(sw);
   const inGame = S.questions.filter(q => q.inGame), open = inGame.filter(q => S.results[q.id].length === 0).length;
   rel.appendChild(el("p", "note", "Im Spiel sind " + inGame.length + " der " + total + " Fragen. " + (open ? open + " davon haben noch keine Stimme und werden ausgelassen. " : "") + "Bisher haben " + S.players + " Mitglieder gespielt."));
+  if (S.players > 0) {
+    const rs = el("button", "btn small ghost", "Mitglieder-Tipps zurücksetzen"); rs.type = "button"; rs.style.alignSelf = "flex-start";
+    let armed = false;
+    rs.addEventListener("click", async () => {
+      if (!armed) { armed = true; rs.textContent = "Wirklich alle " + S.players + " löschen? Nochmal tippen"; setTimeout(() => { armed = false; rs.textContent = "Mitglieder-Tipps zurücksetzen"; }, 5000); return; }
+      rs.disabled = true;
+      try { await post("/reset", {}); await loadState(); renderOverview(); } catch (e) { rs.disabled = false; rs.textContent = "Das hat nicht geklappt"; }
+    });
+    rel.appendChild(rs);
+  }
   rel.append(el("p", "label", "Link für die Mitglieder"), linkRow(location.origin + "/"));
   rel.append(el("p", "label", "Vorschau für uns (funktioniert auch bei geschlossenem Türchen, speichert nichts)"), linkRow(location.origin + "/?vorschau=" + key));
   rel.append(el("p", "label", "Dieser Voting-Link (nur für den Beirat)"), linkRow(location.href));

@@ -27,6 +27,7 @@ function fileStore() {
     async putBallot(voter, picks) { d.ballots[voter] = { picks, updated: new Date().toISOString() }; save(); },
     async plays() { return Object.entries(d.plays).map(([client, picks]) => ({ client, picks })); },
     async putPlay(client, picks) { d.plays[client] = picks; save(); },
+    async clearPlays() { const n = Object.keys(d.plays).length; d.plays = {}; save(); return n; },
     async getSetting(k) { return d.settings[k]; },
     async setSetting(k, v) { d.settings[k] = v; save(); }
   };
@@ -52,6 +53,7 @@ function pgStore(url) {
     async putPlay(client, picks) {
       await pool.query(`insert into br_plays (client, picks) values ($1, $2::jsonb) on conflict (client) do update set picks = excluded.picks, updated = now()`, [client, JSON.stringify(picks)]);
     },
+    async clearPlays() { return (await pool.query(`delete from br_plays`)).rowCount; },
     async getSetting(k) { const r = await pool.query(`select v from br_settings where k = $1`, [k]); return r.rows[0] ? r.rows[0].v : undefined; },
     async setSetting(k, v) {
       await pool.query(`insert into br_settings (k, v) values ($1, $2::jsonb) on conflict (k) do update set v = excluded.v`, [k, JSON.stringify(v)]);
@@ -176,6 +178,12 @@ async function handle(req, res) {
       });
       await store.putBallot(voter, picks);
       return json(res, 200, { ok: true });
+    }
+    // Löscht nur die Tipps der Mitglieder (zum Beispiel Testdurchläufe). Das Beirats-Voting bleibt unberührt.
+    if (m[1] && m[3] === "/reset" && req.method === "POST") {
+      const removed = await store.clearPlays();
+      console.log(`Mitglieder-Tipps zurückgesetzt: ${removed} gelöscht`);
+      return json(res, 200, { ok: true, removed });
     }
     if (m[1] && m[3] === "/open" && req.method === "POST") {
       const body = await readBody(req);
